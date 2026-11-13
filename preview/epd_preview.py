@@ -14,11 +14,23 @@ Usage from a project:
 import re
 from pathlib import Path
 
-FONT_DIR = Path.home() / "Documents/Arduino/libraries/Adafruit_GFX_Library/Fonts"
+GFX_DIR = Path.home() / "Documents/Arduino/libraries/Adafruit_GFX_Library"
+FONT_DIR = GFX_DIR / "Fonts"
 W, H = 250, 122
 SCALE = 4
 
 _font_cache = {}
+_classic_font = None
+
+
+def _load_classic():
+    """The 5x7 'classic' GFX font (glcdfont.c): 5 column bytes per char."""
+    global _classic_font
+    if _classic_font is None:
+        text = (GFX_DIR / "glcdfont.c").read_text()
+        body = re.search(r"font\[\]\s*PROGMEM\s*=\s*\{(.*?)\};", text, re.S).group(1)
+        _classic_font = [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{2})", body)]
+    return _classic_font
 
 
 def load_font(name):
@@ -97,6 +109,24 @@ class Canvas:
         f = load_font(font_name)
         return sum(f["glyphs"][ord(c) - f["first"]][3] for c in s
                    if f["first"] <= ord(c) <= f["last"])
+
+    def text_classic(self, x, y, s, color):
+        """GFX classic 5x7 font, size 1. Matches setFont(nullptr) + setCursor:
+        (x, y) is the glyph TOP-LEFT (not a baseline); advance is 6px/char."""
+        font = _load_classic()
+        for ch in s:
+            base = ord(ch) * 5
+            for i in range(5):
+                col = font[base + i] if base + 5 <= len(font) else 0
+                for j in range(8):
+                    if col & (1 << j):
+                        self.set(x + i, y + j, color)
+            x += 6
+        return x
+
+    @staticmethod
+    def text_classic_width(s):
+        return len(s) * 6 - 1 if s else 0
 
 
 def write_png(path, states, scale=SCALE):
